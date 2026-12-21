@@ -1,0 +1,361 @@
+diff --git a/src/rime/dict/user_dictionary.cc b/src/rime/dict/user_dictionary.cc
+index 953c59c..60475c4 100644
+--- a/src/rime/dict/user_dictionary.cc
++++ b/src/rime/dict/user_dictionary.cc
+@@ -24,6 +24,62 @@
+ 
+ namespace rime {
+ 
++namespace {
++
++// DFS 探测计数（诊断用）：按键 -> 用户词库查询的开销归因
++thread_local UserDictionary::LookupStats g_lookup_stats;
++
++// userdb 键值的内存镜像游标：语义与 leveldb 游标一致（Jump = 定位到第一个
++// >= key 的记录，GetNextRecord 只在前缀匹配时返回），但定位是内存二分。
++class MemoryDbAccessor : public DbAccessor {
++ public:
++  MemoryDbAccessor(const vector<pair<string, string>>* data,
++                   const string& prefix)
++      : DbAccessor(prefix), data_(data) {
++    Reset();
++  }
++
++  bool Reset() override {
++    it_ = std::lower_bound(data_->begin(), data_->end(), prefix_, LessKey());
++    return it_ != data_->end();
++  }
++
++  bool Jump(const string& key) override {
++    it_ = std::lower_bound(data_->begin(), data_->end(), key, LessKey());
++    return it_ != data_->end();
++  }
++
++  bool GetNextRecord(string* key, string* value) override {
++    if (it_ == data_->end() || !key || !value)
++      return false;
++    if (!MatchesPrefix(it_->first))
++      return false;
++    *key = it_->first;
++    *value = it_->second;
++    ++it_;
++    return true;
++  }
++
++  bool exhausted() override {
++    return it_ == data_->end() || !MatchesPrefix(it_->first);
++  }
++
++ private:
++  struct LessKey {
++    bool operator()(const pair<string, string>& a, const string& b) const {
++      return a.first < b;
++    }
++    bool operator()(const string& a, const pair<string, string>& b) const {
++      return a < b.first;
++    }
++  };
++
++  const vector<pair<string, string>>* data_;
++  vector<pair<string, string>>::const_iterator it_;
++};
++
++}  // namespace
++
+ struct DfsState {
+   size_t depth_limit;
+   size_t predict_word_from_depth;
+@@ -31,6 +87,9 @@ struct DfsState {
+   // 0 = no lower bound; otherwise only collect entries ending at or beyond
+   // it (T9 incremental compose). DFS recursion is unaffected.
+   size_t min_end_pos = 0;
++  // reach[d][pos] = 用不超过 d 个音节从 pos 最远能走到哪（按图上真实边算），
++  // 凡是够不到 min_end_pos 的分支整枝剪掉。
++  const vector<vector<size_t>>* reach = nullptr;
+   Code code;
+   vector<double> credibility;
+   vector<double> quality_len;
+@@ -55,9 +114,11 @@ struct DfsState {
+       value.clear();
+       return false;  // reached the end
+     }
++    ++g_lookup_stats.visited;
+     return true;
+   }
+   bool ForwardScan(const string& prefix) {
++    ++g_lookup_stats.probes;
+     if (!accessor->Jump(prefix)) {
+       return false;
+     }
+@@ -98,7 +159,7 @@ void DfsState::RecruitEntry(size_t pos,
+     } else {
+       e->code = code;
+     }
+-    DLOG(INFO) << "add entry at pos " << pos;
++    ++g_lookup_stats.entries;
+     query_result[pos].push_back(e);
+   }
+ }
+@@ -224,12 +285,8 @@ void UserDictionary::DfsLookup(const SyllableGraph& syll_graph,
+   if (index == syll_graph.indices.end()) {
+     return;
+   }
+-  DLOG(INFO) << "dfs lookup starts from " << current_pos;
+   string prefix;
+   for (const auto& spelling : index->second) {
+-    DLOG(INFO) << "prefix: '" << current_prefix << "'"
+-               << ", syll_id: " << spelling.first
+-               << ", num_spellings: " << spelling.second.size();
+     state->code.push_back(spelling.first);
+     BOOST_SCOPE_EXIT((&state)) {
+       state->code.pop_back();
+@@ -255,9 +312,20 @@ void UserDictionary::DfsLookup(const SyllableGraph& syll_graph,
+         state->quality_len.pop_back();
+       }
+       BOOST_SCOPE_EXIT_END
+-      DLOG(INFO) << "edge: [" << current_pos << ", " << end_pos << ")";
++      // 增量合成只要 end >= min_end_pos 的桶：从这条边往下最多还能走
++      // depth_limit - depth 个音节，按图上的真实可达距离算都够不到就剪掉
++      // （否则长输入下 DFS 会派出几万次注定落空的库探测）。
++      if (state->reach) {
++        size_t remaining = state->depth_limit > state->depth()
++                               ? state->depth_limit - state->depth()
++                               : 0;
++        const auto& row = (*state->reach)[remaining];
++        size_t max_end = end_pos < row.size() ? row[end_pos] : end_pos;
++        if (max_end < state->min_end_pos) {
++          continue;
++        }
++      }
+       if (prefix != state->key) {  // 'a b c |d ' > 'a b c \tabracadabra'
+-        DLOG(INFO) << "forward scanning for '" << prefix << "'.";
+         if (!state->ForwardScan(prefix))  // reached the end of db
+           continue;
+       }
+@@ -274,7 +342,6 @@ void UserDictionary::DfsLookup(const SyllableGraph& syll_graph,
+         if (state->predict_word_from_depth != 0 &&
+             state->depth() >= state->predict_word_from_depth) {
+             while (state->IsPrefixMatch(prefix)) {
+-              DLOG(INFO) << "prefix match found for '" << prefix << "'.";
+               if (syllabary_.empty()) {
+                 Syllabary syllabary;
+                 if (!table_->GetSyllabary(&syllabary)) {
+@@ -329,14 +396,43 @@ an<UserDictEntryCollector> UserDictionary::Lookup(
+     return nullptr;
+   DfsState state;
+   state.depth_limit = depth_limit;
++  ++g_lookup_stats.lookups;
+   state.predict_word_from_depth = predict_word_from_depth;
+   state.min_end_pos = min_end_pos;
++  vector<vector<size_t>> reach;
++  if (min_end_pos != 0 && depth_limit != 0) {
++    const size_t n = syll_graph.interpreted_length + 1;
++    reach.assign(depth_limit + 1, vector<size_t>(n, 0));
++    for (size_t p = 0; p < n; ++p)
++      reach[0][p] = p;
++    for (size_t d = 1; d <= depth_limit; ++d) {
++      reach[d] = reach[d - 1];
++      for (const auto& x : syll_graph.edges) {
++        if (x.first >= n)
++          continue;
++        for (const auto& y : x.second) {
++          if (y.first >= n)
++            continue;
++          size_t cand = (std::max)(y.first, reach[d - 1][y.first]);
++          if (cand > reach[d][x.first])
++            reach[d][x.first] = cand;
++        }
++      }
++    }
++    state.reach = &reach;
++  }
+   FetchTickCount();
+   state.present_tick = tick_ + 1;
+   state.credibility.push_back(initial_credibility);
+   state.quality_len.push_back(0.0);
+-  state.accessor = db_->Query("");
+-  state.accessor->Jump(" ");  // skip metadata
++  // 键值内存镜像命中时用内存游标，否则回退 leveldb（空库/建索引失败）
++  if (EnsureKeyIndex()) {
++    state.accessor = New<MemoryDbAccessor>(&key_index_, "");
++  } else {
++    state.accessor = db_->Query("");
++  }
++  if (state.accessor)
++    state.accessor->Jump(" ");  // skip metadata
+   string prefix;
+   DfsLookup(syll_graph, start_pos, prefix, &state);
+   if (state.query_result.empty())
+@@ -363,6 +459,12 @@ an<UserDictEntryCollector> UserDictionary::Lookup(
+   return collect(&state.query_result);
+ }
+ 
++UserDictionary::LookupStats UserDictionary::TakeLookupStats() {
++  LookupStats stats = g_lookup_stats;
++  g_lookup_stats = LookupStats();
++  return stats;
++}
++
+ size_t UserDictionary::LookupWords(UserDictEntryIterator* result,
+                                    const string& input,
+                                    bool predictive,
+@@ -433,6 +535,8 @@ bool UserDictionary::UpdateEntry(const DictEntry& entry, int commits) {
+ bool UserDictionary::UpdateEntry(const DictEntry& entry,
+                                  int commits,
+                                  const string& new_entry_prefix) {
++  key_index_valid_ = false;  // 词库内容变了，内存镜像下次查询重建
++  key_index_.clear();
+   string code_str(entry.custom_code);
+   if (code_str.empty() && !TranslateCodeToString(entry.code, &code_str))
+     return false;
+@@ -474,9 +578,44 @@ bool UserDictionary::UpdateTickCount(TickCount increment) {
+ }
+ 
+ bool UserDictionary::Initialize() {
++  key_index_valid_ = false;
++  key_index_.clear();
+   return db_->MetaUpdate("/tick", "0");
+ }
+ 
++bool UserDictionary::EnsureKeyIndex() {
++  if (key_index_valid_)
++    return true;
++  if (key_index_oversized_)
++    return false;
++  // 每条键值约 150 字节（含 string 开销），5 万条约 7.5MB，超过就不再镜像：
++  // 超大词库宁可慢，也不该把内存吃掉。
++  static const size_t kMaxKeyIndexEntries = 50000;
++  key_index_.clear();
++  auto accessor = db_->Query("");
++  if (!accessor)
++    return false;
++  accessor->Jump(" ");  // 跳过元数据记录
++  string key;
++  string value;
++  while (accessor->GetNextRecord(&key, &value)) {
++    key_index_.emplace_back(key, value);
++    if (key_index_.size() > kMaxKeyIndexEntries) {
++      key_index_.clear();
++      key_index_oversized_ = true;
++      LOG(INFO) << "user dict '" << name_ << "' is too large to cache.";
++      return false;
++    }
++  }
++  if (key_index_.empty())
++    return false;  // 空库不置有效：之后造词了还能重建
++  key_index_valid_ = true;
++  // leveldb 本身按字节序返回，直接就是有序的
++  LOG(INFO) << "user dict '" << name_ << "': cached " << key_index_.size()
++            << " entries in memory.";
++  return true;
++}
++
+ bool UserDictionary::FetchTickCount() {
+   string value;
+   try {
+diff --git a/src/rime/dict/user_dictionary.h b/src/rime/dict/user_dictionary.h
+index 7886e49..8a9653c 100644
+--- a/src/rime/dict/user_dictionary.h
++++ b/src/rime/dict/user_dictionary.h
+@@ -73,6 +73,14 @@ class UserDictionary : public Class<UserDictionary, const Ticket&> {
+                    const string& new_entry_prefix);
+   bool UpdateTickCount(TickCount increment);
+ 
++  /** 诊断计数：DFS 查询的前缀探测/扫描量（只测不控，取完即清零）。 */
++  struct LookupStats {
++    size_t lookups = 0;  // Lookup() 调用次数
++    size_t probes = 0;   // 前缀试探（db 跳转）次数
++    size_t visited = 0;  // 扫描过的库记录数
++    size_t entries = 0;  // 物化成候选的条目数
++  };
++  static LookupStats TakeLookupStats();
+   bool NewTransaction();
+   bool RevertRecentTransaction();
+   bool CommitPendingTransaction();
+@@ -91,6 +99,8 @@ class UserDictionary : public Class<UserDictionary, const Ticket&> {
+   bool Initialize();
+   bool FetchTickCount();
+   bool TranslateCodeToString(const Code& code, string* result);
++  /** 建/复用 userdb 键值的内存镜像（失败返回 false，调用方回退 leveldb 游标）。 */
++  bool EnsureKeyIndex();
+   void DfsLookup(const SyllableGraph& syll_graph,
+                  size_t current_pos,
+                  const string& current_prefix,
+@@ -105,6 +115,11 @@ class UserDictionary : public Class<UserDictionary, const Ticket&> {
+   hash_map<SyllableId, string> rev_syllabary_;
+   TickCount tick_ = 0;
+   time_t transaction_time_ = 0;
++  // userdb 键值的有序内存镜像：T9 每键要做上万次前缀探测，每次都走
++  // leveldb Seek，换成内存二分后降到亚微秒。造词/提交时置脏重建。
++  vector<pair<string, string>> key_index_;
++  bool key_index_valid_ = false;
++  bool key_index_oversized_ = false;  // 库太大，放弃镜像，直接用 leveldb
+ };
+ 
+ class UserDictionaryComponent : public UserDictionary::Component {
+diff --git a/src/rime/gear/script_translator.cc b/src/rime/gear/script_translator.cc
+index 99e4511..5e15c0d 100644
+--- a/src/rime/gear/script_translator.cc
++++ b/src/rime/gear/script_translator.cc
+@@ -969,25 +969,50 @@ void ScriptTranslation::EnrollIncrementalBuckets(
+   auto* inc = translator_->incremental_state();
+   if (user_dict) {
+     T9IncTimer t("stage-inc-userdict");
+-    size_t max_span = 0;
+-    for (const auto& x : syllable_graph.edges) {
+-      for (const auto& y : x.second) {
+-        if (y.first > x.first && y.first - x.first > max_span)
+-          max_span = y.first - x.first;
++    const size_t min_end_pos = old_interpreted + 1;
++    // 图上可达距离：reach[d][pos] = 用不超过 d 个音节从 pos 最远能到哪。
++    // 够不到 min_end_pos 的起点这一键不可能产出新桶（旧桶已在 inc->graph
++    // 里），整起点跳过，不再为它建游标、跑 DFS。
++    const size_t n = syllable_graph.interpreted_length + 1;
++    const size_t kDepth = kMaxSyllablesForUserPhraseQuery;
++    vector<vector<size_t>> reach(kDepth + 1, vector<size_t>(n, 0));
++    for (size_t p = 0; p < n; ++p)
++      reach[0][p] = p;
++    for (size_t d = 1; d <= kDepth; ++d) {
++      reach[d] = reach[d - 1];
++      for (const auto& x : syllable_graph.edges) {
++        if (x.first >= n)
++          continue;
++        for (const auto& y : x.second) {
++          if (y.first >= n)
++            continue;
++          size_t cand = (std::max)(y.first, reach[d - 1][y.first]);
++          if (cand > reach[d][x.first])
++            reach[d][x.first] = cand;
++        }
+       }
+     }
+-    const size_t kReach =
+-        max_span * kMaxSyllablesForUserPhraseQuery;
+-    const size_t min_start =
+-        old_interpreted > kReach ? old_interpreted - kReach : 0;
++    size_t queried = 0;
++    size_t skipped = 0;
+     for (const auto& x : syllable_graph.edges) {
+-      if (min_start != 0 && x.first < min_start)
++      size_t max_end = x.first < n ? reach[kDepth][x.first] : x.first;
++      if (max_end < min_end_pos) {
++        ++skipped;
+         continue;
++      }
++      ++queried;
+       EnrollEntries(inc->graph[x.first],
+                     user_dict->Lookup(syllable_graph, x.first,
+                                       kMaxSyllablesForUserPhraseQuery, 0,
+-                                      0.0, old_interpreted + 1));
++                                      0.0, min_end_pos));
+     }
++    T9_INC_LOG("userdict-starts: queried=%zu skipped=%zu", queried, skipped);
++  }
++  {
++    auto stats = UserDictionary::TakeLookupStats();
++    T9_INC_LOG(
++        "userdict-inc: lookups=%zu probes=%zu visited=%zu entries=%zu",
++        stats.lookups, stats.probes, stats.visited, stats.entries);
+   }
+   {
+     T9IncTimer t("stage-inc-dict-lookupall");

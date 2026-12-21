@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自用正式包（-PownerBuild）專用：應用名統一為「小米14鍵盤」。 -->
+<resources>
+    <string name="app_name">小米14鍵盤</string>
+    <string name="ime_service_label">小米14鍵盤</string>
+</resources>

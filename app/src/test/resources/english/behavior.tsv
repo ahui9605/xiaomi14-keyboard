@@ -1,0 +1,23 @@
+编号	条件	操作	预期全文	拒绝新增	来源	适用阶段
+pick	普通	Aople点Apple|逗号	Apple|Apple,	0	合成 §3.1 手选不加空格	12
+undo	普通	Aople␠|退格|␠	Apple␠|Aople|Aople␠	1	合成 §7.3 恢复后不重改	4
+period	普通	teh.|退格	the.|teh	1	合成 §3.1 句号纠正和撤销	4
+comma	普通	Aople,	Apple,	0	合成 §3.1 逗号纠正	4
+url	网址框	Aople␠	Aople␠	0	合成 §3.2 受限框	12
+email	邮箱框	im␠	im␠	0	合成 §3.2 受限框	12
+ok	普通	ok␠	ok␠	0	归档 #151 加 §2 大小写否决	12
+i	普通	think␠i␠	think␠i␠	0	合成 §2 句中单字母	12
+name	高置信 John	Ask␠Jhon␠	Ask␠Jhon␠	0	合成 §3.2 姓名保护	12
+namePick	高置信 John	Ask␠Jhon点John	Ask␠John	0	合成 §3.2 姓名可点	12
+dont	普通	dont␠	don't␠	0	归档 #126	4
+im	普通	im␠	I'm␠	0	归档 #127	4
+whats	普通	whats␠	what's␠	0	归档 #149	4
+ive	普通	ive␠	I've␠	0	归档 #128	4
+keepIm	普通	im点左␠|im␠	im␠|im␠I'm␠	0	合成 勘误 1 只锁本词，第二个 im 仍自动改	4
+keepAople	普通	Aople点左␠|Aople␠	Aople␠|Aople␠Aople␠	0	合成 勘误 1 第二个 Aople 受句中首字母大写保护	4
+doubleIm	英文双空格开启	im␠|␠|退格	I'm␠|I'm.|I'm	0	合成 勘误 2 默认	4
+doubleAople	英文双空格开启	Aople␠|␠|退格	Apple␠|Apple.|Apple	0	合成 勘误 2 默认	4
+doubleOff	英文双空格关闭	im␠|␠|退格	I'm␠|I'm␠␠|I'm␠	0	合成 勘误 2 关闭	4
+doubleLate	英文双空格间隔大于450毫秒	Aople␠|␠|退格	Apple␠|Apple␠␠|Apple␠	0	合成 勘误 2 超时	4
+doubleZh	中文双空格开启且无组合	已有好再按␠|␠|退格	好␠|好。|好	0	合成 勘误 2 中文句号	4
+loadFail	引擎加载失败	im␠	im␠	0	合成 §7.2 降级	12

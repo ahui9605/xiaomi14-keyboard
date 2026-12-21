@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="ime_image_share" path="ime_image_share/" />
+    <cache-path name="emoji_cache" path="emoji_cache/" />
+    <!-- 应用更新：下载的 APK 存在 cache/updates/，安装时经 FileProvider 暴露 -->
+    <cache-path name="updates" path="updates/" />
+    <!-- 打字统计分享卡：cache/stats_share/typing-speed.png。缺这一段时
+         FileProvider.getUriForFile 会抛 IllegalArgumentException，分享图片静默退化成分享文字。 -->
+    <cache-path name="stats_share" path="stats_share/" />
+    <files-path name="files" path="." />
+</paths>

@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 1,
+  "upstream": "HeliBoard v4.2",
+  "upstreamCommit": "0c60dffb03a4e2e7a37cb82210f5299f93c03979",
+  "sourceApk": { "name": "HeliBoard_4.2-release.apk", "length": 22431797, "sha256": "69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86" },
+  "sourceZip": { "name": "HeliBoard-4.2-src.zip", "length": 21116899, "sha256": "9d3d15ee5e58d739693b82d1e09be83edee3f095ba4c71f037c14575f9f9d1d6" },
+  "jniSignature": "heliboard-4.2",
+  "libs": {
+    "x86_64": { "entry": "lib/x86_64/libjni_latinime.so", "length": 1339072, "sha256": "6f85b8fcb378ce0e53bf6df12ec2ad69286c0e61bda21cb2eb565dcbeb2fd0d0" },
+    "arm64-v8a": { "entry": "lib/arm64-v8a/libjni_latinime.so", "length": 1347040, "sha256": "a97b09fd3de5395023df9fb4ddc2b1eef44162bd6e987b975897d74fc3ee7081" }
+  },
+  "dict": {
+    "asset": "english/main_en-US.dict",
+    "length": 2956881,
+    "sha256": "bd950ef4b57655120eee65cee62a5d216a63f721d9a8bb759ce2022437840443",
+    "formatVersion": 202,
+    "dictionary": "main:en_us",
+    "locale": "en_US",
+    "version": "54"
+  }
+}

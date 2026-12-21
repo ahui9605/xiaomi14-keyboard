@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自用正式包（-PownerBuild）专用：應用名統一為「小米14鍵盤」。 -->
+<resources>
+    <string name="app_name">小米14鍵盤</string>
+    <string name="ime_service_label">小米14鍵盤</string>
+    <string name="settings_title">小米14鍵盤設定</string>
+    <string name="s_guanyuxima">關於小米14鍵盤</string>
+    <string name="s_zaixitongshezhizhongqiyongxima_44550">在系統設定中啟用小米14鍵盤</string>
+    <string name="s_jiangximasheweidangqianshurufa">將小米14鍵盤設為目前輸入法</string>
+    <string name="s_qiehuandaoximashurufa">切換到小米14鍵盤</string>
+    <string name="s_ximashurufa">小米14鍵盤</string>
+    <string name="s_qingzaixitongshezhizhongqiyong_f6c5a">請在系統設定中啟用「小米14鍵盤」</string>
+    <string name="s_ximashurufayiqiyong">✓ 小米14鍵盤已啟用</string>
+    <string name="s_qingxianzaixitongshezhizhongqi_97b2c">請先在系統設定中啟用小米14鍵盤</string>
+    <string name="s_yiqiezhunbeijiuxu_qingqiehuand_3e15e">一切準備就緒！請切換到小米14鍵盤開始使用</string>
+    <string name="s_ximayinsicelve">小米14鍵盤隱私策略</string>
+    <string name="s_ximabushoujirenhegerenshenfenx_7e0f8">小米14鍵盤不收集任何個人身份資訊。您的輸入內容僅用於提供輸入法功能，不會被上傳到伺服器或分享給第三方。</string>
+    <string name="s_ximajiangyonghushezhi_yonghuci_e9dfb">小米14鍵盤將用戶設定、用戶詞庫和剪貼簿歷史儲存在您的裝置上，不會上傳到雲端。您可以隨時清除這些數據。</string>
+    <string name="s_ximaxuyaowangluoquanxianyongyu_5544d">小米14鍵盤需要網絡權限用於下載聯想模型。下載完成後，模型將在本地運行，您的輸入內容不會被上傳。</string>
+    <string name="s_nindesuoyoushuruneirongjinbaoc_31812">您的所有輸入內容僅儲存在本地裝置上。小米14鍵盤使用開源的 Rime 輸入引擎，所有處理均在本地完成。</string>
+</resources>

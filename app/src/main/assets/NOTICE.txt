@@ -1,0 +1,45 @@
+NOTICE for Xime Application
+
+This application uses third-party libraries and code:
+
+================================================================================
+ONNX Runtime
+================================================================================
+
+Source: https://github.com/microsoft/onnxruntime
+License: MIT License
+
+Used for neural network inference in association prediction, punctuation and handwriting recognition.
+
+================================================================================
+Librime
+================================================================================
+
+Source: https://github.com/rime/librime
+License: BSD 3-Clause License
+
+Used as the core input method engine.
+
+================================================================================
+FUTO Swipe
+================================================================================
+
+Source: https://huggingface.co/futo-org/futo-swipe
+License: FUTO Model Weights License 1.0
+
+Used for on-device swipe (glide) letter emission inference.
+This product uses the FUTO Swipe encoder and displays the required
+"Powered by FUTO Swipe" attribution in the swipe input settings.
+The model weights are distributed under the FUTO Model Weights License 1.0;
+the full text is included at app/src/main/assets/futo-swipe/honorable_sturgeon/LICENSE.md.
+
+================================================================================
+HeliBoard 4.2 (English autocorrection)
+================================================================================
+
+Source: https://github.com/HeliBorg/HeliBoard/tree/v4.2
+License: GPL-3.0-only; parts from AOSP LatinIME are Apache-2.0
+
+Unmodified libjni_latinime.so (x86_64, arm64-v8a) and main_en-US.dict, plus adapted
+Java glue classes. Details, hashes and full license texts: assets/english/NOTICE_english.txt
+and assets/english/licenses/.

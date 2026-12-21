@@ -1,0 +1,353 @@
+package com.kingzcheung.xime.ui.settings
+
+import com.kingzcheung.xime.R
+
+import com.kingzcheung.xime.i18n.tr
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kingzcheung.xime.model.ModelCategory
+import com.kingzcheung.xime.model.ModelExporter
+import com.kingzcheung.xime.viewmodel.ModelItemState
+import com.kingzcheung.xime.viewmodel.ModelManagementViewModel
+
+/** 本地模型管理：列出已下载模型并提供删除入口（对齐本地方案页）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModelLocalContent(
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val viewModel: ModelManagementViewModel = viewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.toastMessage) {
+        uiState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearToast()
+        }
+    }
+
+    var pendingDelete by remember { mutableStateOf<ModelItemState?>(null) }
+    var pendingImportModel by remember { mutableStateOf<ModelItemState?>(null) }
+    var showImportPicker by remember { mutableStateOf(false) }
+    var pendingExportModel by remember { mutableStateOf<ModelItemState?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val model = pendingExportModel
+        pendingExportModel = null
+        if (uri != null && model != null) viewModel.exportModel(model.model.id, uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val model = pendingImportModel
+        pendingImportModel = null
+        if (uri != null && model != null) viewModel.importModel(model.model.id, uri)
+    }
+
+    if (showImportPicker) {
+        AlertDialog(
+            onDismissRequest = { showImportPicker = false },
+            title = { Text(tr(R.string.s_xuanzemoxing)) },
+            text = {
+                Column {
+                    uiState.models.forEach { item ->
+                        TextButton(onClick = {
+                            showImportPicker = false
+                            pendingImportModel = item
+                            importLauncher.launch(arrayOf("*/*"))
+                        }) { Text(item.model.name) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showImportPicker = false }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
+    pendingDelete?.let { model ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(tr(R.string.s_shanchumoxing)) },
+            text = { Text(tr(R.string.s_quedingshanchu_moxingwenjianji_9b0ff, model.model.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    viewModel.deleteModel(model.model.id)
+                }) {
+                    Text(tr(R.string.s_shanchu), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(tr(R.string.s_quxiao))
+                }
+            },
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(tr(R.string.s_bendimoxing)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(R.string.s_fanhui))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showImportPicker = true }) {
+                        Icon(Icons.Outlined.FileUpload, contentDescription = tr(R.string.s_daorumoxing))
+                    }
+                    IconButton(onClick = { viewModel.refreshDownloadedState() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = tr(R.string.s_shuaxin))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = settingsPageContainerColor(),
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        },
+    ) { padding ->
+        val localModels = uiState.models.filter { it.isDownloaded }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (localModels.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (uiState.isLoading) tr(R.string.s_jiazaizhong_2) else tr(R.string.s_zanwubendimoxing),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!uiState.isLoading && uiState.models.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(onClick = { showImportPicker = true }) {
+                                Text(tr(R.string.s_daorumoxing))
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    tr(R.string.s_shiyongbendimoxingshiyoudaijia_feb93),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            tr(R.string.s_gong_gebendimoxing, localModels.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    items(localModels, key = { it.model.id }) { item ->
+                        ModelLocalCard(
+                            item = item,
+                            onDelete = { pendingDelete = item },
+                            onExport = {
+                                pendingExportModel = item
+                                exportLauncher.launch(ModelExporter.suggestFileName(item.model))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelLocalCard(
+    item: ModelItemState,
+    onDelete: () -> Unit,
+    onExport: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    item.model.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                TagText(modelCategoryLabel(item.model.category), MaterialTheme.colorScheme.primary)
+                if (item.model.category == ModelCategory.PREDICTION) {
+                    Spacer(Modifier.width(6.dp))
+                    // 预测模型可在「智能联想」直接选用，导入自训练模型后同样生效
+                    TagText(tr(R.string.s_zhinenglianxiangkeyong), MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "ID: ${item.model.id}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+            val detailLine = buildString {
+                item.installedVersion?.let { append(tr(R.string.s_banben_3, it)) }
+                if (item.diskSize > 0) {
+                    if (isNotEmpty()) append(" · ")
+                    append(modelFormatSize(item.diskSize))
+                }
+            }
+            if (detailLine.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    detailLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    tr(R.string.s_yixiazai),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                Spacer(Modifier.weight(1f))
+                OutlinedButton(
+                    onClick = onExport,
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.FileDownload,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(tr(R.string.s_daochumoxing), style = MaterialTheme.typography.labelSmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(tr(R.string.s_shanchu), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagText(text: String, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = color.copy(alpha = 0.12f),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}

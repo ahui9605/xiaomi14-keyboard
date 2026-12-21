@@ -1,0 +1,16 @@
+raw	items	emptyInput	exactFrequency	validOriginal	normalized	corrections	completions	primary	decision	来源
+Aople	apple:357934:10000001:-1|ample:79174:10000001:-1|apples:35263:10000001:-1	the:90:8:-1	-1	false	0.2863	Apple|Ample|Apples	-	Apple	AUTO	归档 #1 前三项转小写模拟还原首大写，预测与词频模拟
+Converzation	conversation:564204:10000001:-1|conversations:331254:10000001:-1|conversational:288784:10000001:-1	the:90:8:-1	-1	false	0.5172	Conversation|Conversational|Conversations	-	Conversation	AUTO	归档 #2 前三项转小写，预测与词频模拟，派生词展示优先
+im	I'm:2147483646:3:-1|in:548687:10000001:-1	-	-1	false	-	I'm|in	-	I'm	AUTO	归档 #127 前两项，词频模拟
+whats	whatsoever:262751:10000002:-1	-	53	true	-	what's	whatsoever	what's	AUTO	改编 #149 去掉白名单，核验规则补词。改标 whatsoever 为补全，核验分类。词频见方案 §3.2
+teh	teh:990000:0:-1|the:990001:10000001:-1	the:70:8:-1|teh:60:8:-1	0	false	0.3185	the	-	the	AUTO	合成高分原词，70+5+5=60+20。归一分借 #76 作假值
+apple	apple:990000:0:-1|apples:900000:10000002:-1	-	100	true	-	-	apples	apple	KEEP	合成真词及补全，频值 100 为假值
+-	-	-	-1	null	-	-	-	-	INCOMPLETE	合成空输入，禁止调用
+teh	teh:990000:0:-1|the:990001:10000001:-1	the:69:8:-1|teh:60:8:-1	0	false	-	the	-	teh	KEEP	合成高分原词，差一分，归一分无需调用
+youi	you I:292030:10000001:-1|you:199137:10000001:-1|your:177956:10000001:-1	-	-1	false	0.15	you|your	-	youi	KEEP	归档 #53 前三项，去拆词后归一分模拟为低分
+aand	a and:443045:10000001:-1|and:406785:10000001:-1|sand:352794:10000001:-1	-	-1	false	0.30	and|sand	-	and	AUTO	归档 #102 前三项，去拆词后归一分模拟为高分
+ok	OK:1740357:70000001:-1|of:246576:10000001:-1	-	-1	false	1.7404	OK|of	-	ok	KEEP	归档 #151 前两项，模拟非真词以单验大小写
+btw	BTW:1608603:70000001:-1|bye:184557:10000001:-1	-	-1	false	-	BTW|bye	-	btw	PROTECTED	归档 #155 前两项，简称先保护
+mL	ml:1545372:70000001:-1|no:189407:10000001:-1	-	-1	false	-	ml|no	-	mL	PROTECTED	归档 #195 前两项，混写先保护
+teh	the end:999999:3:-1|the:477692:10000001:-1	-	-1	false	0.3185	the	-	the	AUTO	合成 U+00A0，次项与归一分取自 #76
+lets	let's:2147483646:3:-1	-	-1	false	-	let's	-	lets	KEEP	合成 §3.2 只提示组，原生白名单也不得自动改 lets
