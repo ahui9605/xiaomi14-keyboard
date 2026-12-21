@@ -80,8 +80,8 @@ class KeyboardPanelConfigTest {
                 // ＠ 已改为半角 @：只有半角才能触发微信等聊天工具的 @ 提醒
                 // 下划线用半角 _：全角 ＿ 在代码/邮箱里不可用
                 listOf("@", "＃", "＄", "＆", "_", "－", "＋", "（", "）", "/"),
-                listOf("open_symbols", "*", "“", "”", "！", "？", ",", ".", "delete"),
-                listOf("back", "number", "space_key", "enter"),
+                listOf("open_symbols", "*", "“", "”", "：", "；", "！", "？", "delete"),
+                listOf("back", "number", ",", "space_key", ".", "enter"),
             ),
             symbols.rows,
         )
@@ -95,8 +95,8 @@ class KeyboardPanelConfigTest {
         )
         assertTrue("@ 应使用半角（聊天工具 @ 提醒）", "@" in symbols.rows[1])
         assertTrue("/ 应使用标准半角斜杠", "/" in symbols.rows[1])
-        assertTrue(", 与 . 应保留半角", "," in symbols.rows[2] && "." in symbols.rows[2])
-        assertQuotePair(symbols.rows.flatten(), "平板常用符号段")
+        assertTrue(", 与 . 应保留半角（位于空格两侧）", "," in symbols.rows[3] && "." in symbols.rows[3])
+        assertQuotePair(symbols.rows.flatten(), "手机常用符号段")
         assertTrue(
             "不应再出现中文逗号/句号（改用半角 , 与 .）",
             symbols.rows.flatten().none { it == "，" || it == "。" },
@@ -143,12 +143,15 @@ class KeyboardPanelConfigTest {
         val text = assetXimeYaml()
         val symbols = KeysConfigHelper.parseKeyboardYamlSection(text, "common_symbols")
         assertNotNull(symbols)
-        assertEquals(1.2f, symbols!!["back"]?.width)
+        assertEquals(1.3f, symbols!!["back"]?.width)
         assertEquals("返回", symbols["back"]?.tap?.label)
-        assertEquals(1.2f, symbols["delete"]?.width)
-        assertEquals(1.3f, symbols["open_symbols"]?.width)
-        assertEquals(2.5f, symbols["space_key"]?.width)
-        assertEquals(1.2f, symbols["enter"]?.width)
+        assertEquals(1.5f, symbols["delete"]?.width)
+        assertEquals(1.5f, symbols["open_symbols"]?.width)
+        assertEquals(1.0f, symbols["number"]?.width)
+        assertEquals(0.9f, symbols[","]?.width)
+        assertEquals(4.4f, symbols["space_key"]?.width)
+        assertEquals(0.9f, symbols["."]?.width)
+        assertEquals(1.5f, symbols["enter"]?.width)
 
         val number = KeysConfigHelper.parseKeyboardYamlSection(text, "number")
         assertNotNull(number)

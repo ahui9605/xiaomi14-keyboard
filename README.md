@@ -1,4 +1,4 @@
-# 小米14键盘 v1.0
+# 小米14键盘 v1.0.1
 
 > [!IMPORTANT]
 > **面向小米 14（HyperOS 3 / Android 16）高度客制化的安卓输入法。** 键位、纠错力度和功能配置针对该机型调校，其他设备上的体验可能不同。
@@ -11,7 +11,12 @@
 
 **详细打字记录默认关闭。** 开启后，普通输入框的输入原文、应用包名和触点可能写入本机。导出包也含个人数据。只想使用纠错和预测，可以一直关着记录器。
 
-[功能与改动](#功能与改动) · [编译和签名](#编译和签名) · [安装与升级](#安装与升级) · [记录与离线分析](#记录与离线分析) · [修改与验证](#修改与验证) · [常见问题与回退](#常见问题与回退)
+[完整变更日志](CHANGELOG.md) · [功能与改动](#功能与改动) · [编译和签名](#编译和签名) · [安装与升级](#安装与升级) · [记录与离线分析](#记录与离线分析) · [修改与验证](#修改与验证) · [常见问题与回退](#常见问题与回退)
+
+## 版本说明
+
+- **v1.0.1 · Gboard `?123` 排版**　手机常用符号页第 3 排补回 `：` 和 `；`，`！` 和 `？` 紧靠退格键左侧。第 4 排的半角逗号和句号分列空格两侧，空格加宽到 4.4 个标准键宽。四排总宽各为 10 个标准键宽。平板布局保持原样。
+- **v1.1 · 功能预览**　正在试验个人小模型的离线训练流程和本地上下文纠错规则。两项功能尚未接入输入法界面，本次发布仅在[变更日志](CHANGELOG.md)中记录进展。
 
 ## 功能与改动
 
@@ -26,7 +31,7 @@
 
 以苹果 iOS 级的英文快打体验为调校目标，针对小米 14 的触点和屏幕尺寸特调。底层使用 HeliBoard 4.2 原生词典引擎和美式英语词典，默认使用 `BALANCED` 平衡档。
 
-| 使用场景 | v1.0 的处理 |
+| 使用场景 | 英文输入的处理方式 |
 | --- | --- |
 | 快打时按偏 | 用同一版键盘的真实按下坐标和键区计算建议，缺少触点时回退到键中心。处理词尾重复折叠、尾部邻键多按和单词内部漏字重排。 |
 | 按空格或结束标点 | 校验输入框、光标和待替换范围后，将纠正词与分隔符一次原子替换。支持 `im → I'm`、`whats → what's`。有歧义的 `lets` 默认只提示。 |
@@ -106,11 +111,11 @@ keyPassword=<私钥密码>
 ### 打包小米 14 正式版
 
 ```powershell
-.\gradlew.bat :app:assembleRelease -PownerBuild=17 -PownerVersionName=1.0 "-PownerSigning=<签名配置文件路径>" -PximeAbi=arm64-v8a
+.\gradlew.bat :app:assembleRelease -PownerBuild=18 -PownerVersionName=1.0.1 "-PownerSigning=<签名配置文件路径>" -PximeAbi=arm64-v8a
 Get-ChildItem .\app\build\outputs\apk\release\*.apk
 ```
 
-产物位于 `app/build/outputs/apk/release/XimeGboard-1.0-arm64-v8a.apk`。应用名为「小米14键盘」，包名为 `com.ximegboard.owner`，显示版本为 `1.0`，内部版本号按 `2026121500 + ownerBuild` 计算，本次为 `2026121517`。后续构建递增到 18、19 等。`ownerBuild` 只用于 release，不能同时传 `useDebugSigning`、`releaseDebuggable`、`versionCode` 或 `versionName`。版本和输出规则见 [app/build.gradle.kts](app/build.gradle.kts)。
+产物位于 `app/build/outputs/apk/release/XimeGboard-1.0.1-arm64-v8a.apk`。应用名为「小米14键盘」，包名为 `com.ximegboard.owner`，显示版本为 `1.0.1`，内部版本号按 `2026121500 + ownerBuild` 计算，从 v1.0 的 `2026121517` 递增到 `2026121518`。后续构建从 19 起继续递增。`ownerBuild` 只用于 release，不能同时传 `useDebugSigning`、`releaseDebuggable`、`versionCode` 或 `versionName`。版本和输出规则见 [app/build.gradle.kts](app/build.gradle.kts)。
 
 ## 安装与升级
 
