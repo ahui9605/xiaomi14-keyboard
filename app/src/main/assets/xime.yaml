@@ -865,15 +865,18 @@ keyboard:
       rows:
         - [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
         - ["@", "＃", "＄", "＆", "_", "－", "＋", "（", "）", "/"]
-        # 引号成对：左双引号 + 右双引号（旧配置误用了 左双 + 右单）
-        - [open_symbols, "*", "“", "”", "！", "？", ",", ".", delete]
-        - [back, number, space_key, enter]
+        # 1:1 复刻 Gboard ?123 排版：第三排右端为 : ; ! ?，逗号和句号下放到空格两侧（各行总宽均为 10.0）。
+        - [open_symbols, "*", "“", "”", "：", "；", "！", "？", delete]
+        - [back, number, ",", space_key, ".", enter]
     keys:
-      open_symbols: { width: 1.3 }
-      delete: { width: 1.2 }
-      back: { tap: { label: "返回" }, width: 1.2 }
-      space_key: { width: 2.5 }
-      enter: { width: 1.2, tap: { action: send_rime, value: enter, label: "确定" } }
+      open_symbols: { width: 1.5 }
+      delete: { width: 1.5 }
+      back: { tap: { label: "返回" }, width: 1.3 }
+      number: { width: 1.0 }
+      ",": { width: 0.9 }
+      space_key: { width: 4.4 }
+      ".": { width: 0.9 }
+      enter: { width: 1.5, tap: { action: send_rime, value: enter, label: "确定" } }
 
   # ── 平板/大屏面板布局（设备档变体：平板上自动整段替换同名基础段，手机不受影响）──
   #
