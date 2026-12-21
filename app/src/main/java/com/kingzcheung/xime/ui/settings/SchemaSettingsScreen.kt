@@ -1,0 +1,823 @@
+package com.kingzcheung.xime.ui.settings
+
+import com.kingzcheung.xime.R
+
+import com.kingzcheung.xime.i18n.tr
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.twotone.Description
+import androidx.compose.material.icons.twotone.Storefront
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kingzcheung.xime.settings.DeployStage
+import com.kingzcheung.xime.settings.SchemaCategories
+import com.kingzcheung.xime.settings.SchemaCategory
+import com.kingzcheung.xime.settings.SchemaManager
+import com.kingzcheung.xime.settings.SchemaMeta
+import com.kingzcheung.xime.settings.SchemaPackageGroups
+import com.kingzcheung.xime.settings.SchemaPresets
+import com.kingzcheung.xime.viewmodel.SchemaSettingsViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SchemaSettingsContent(
+    onBack: () -> Unit,
+    onNavigateToMarket: () -> Unit = {},
+    onNavigateToRimeFileBrowser: () -> Unit = {},
+    onNavigateToSchemaDictBrowser: () -> Unit = {},
+    onNavigateToImported: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val viewModel: SchemaSettingsViewModel = viewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // F6: 从方案市场/导入返回时自动重扫描，新装方案立即出现
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    var showMenu by remember { mutableStateOf(false) }
+    var showClearCacheDialog by remember { mutableStateOf(false) }
+    val categories = remember(uiState.allSchemas) {
+        val available = uiState.allSchemas.map { SchemaCategories.of(it.schemaId) }.toSet()
+        SchemaCategory.entries.filter { it == SchemaCategory.ALL || it in available }
+    }
+    var schemaFilter by remember(categories) { mutableStateOf(SchemaCategory.ALL) }
+    var showRebuildDialog by remember { mutableStateOf(false) }
+
+    if (showClearCacheDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearCacheDialog = false },
+            title = { Text(tr(R.string.s_qingchuyibianyineirong)) },
+            text = { Text(tr(R.string.s_jiangshanchushurufangandebiany_b1f06)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showClearCacheDialog = false
+                    viewModel.clearCompiledCache()
+                }) { Text(tr(R.string.s_qingli_2)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearCacheDialog = false }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
+    if (showRebuildDialog) {
+        AlertDialog(
+            onDismissRequest = { showRebuildDialog = false },
+            title = { Text(tr(R.string.s_chongxinbianyi)) },
+            text = { Text(tr(R.string.s_chongxinbianyi_shuoming)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebuildDialog = false
+                    viewModel.rebuildSchema()
+                }) { Text(tr(R.string.s_chongxinbianyi)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebuildDialog = false }) { Text(tr(R.string.s_quxiao)) }
+            },
+        )
+    }
+
+    if (uiState.showUninstallDialog) {
+        val packages = uiState.marketPackages
+        val selectedIds = remember { mutableStateListOf<String>() }
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUninstallDialog() },
+            title = { Text(tr(R.string.s_xiezaifangan)) },
+            text = {
+                if (packages.isEmpty()) {
+                    Text(
+                        tr(R.string.s_meiyoukexiezaidefangan),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column {
+                        Text(
+                            tr(R.string.s_xuanzeyaoxiezaidefangan),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        packages.forEach { pkg ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (pkg.packageId in selectedIds) {
+                                            selectedIds.remove(pkg.packageId)
+                                        } else {
+                                            selectedIds.add(pkg.packageId)
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Checkbox(
+                                    checked = pkg.packageId in selectedIds,
+                                    onCheckedChange = { checked ->
+                                        if (checked) selectedIds.add(pkg.packageId)
+                                        else selectedIds.remove(pkg.packageId)
+                                    }
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(pkg.displayName, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        tr(R.string.s_geshurufangan_gewenjian, pkg.schemaCount, pkg.fileCount) +
+                                            if (pkg.version.isNotEmpty()) " · v${pkg.version}" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        selectedIds.forEach { viewModel.uninstallPackage(it) }
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Text(
+                        tr(R.string.s_xiezai_2, selectedIds.size),
+                        color = if (selectedIds.isNotEmpty()) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUninstallDialog() }) {
+                    Text(tr(R.string.s_quxiao))
+                }
+            }
+        )
+    }
+
+    // 部署进度弹窗：librime 是一次性长调用，用户看不到任何反馈，容易以为卡死；
+    // 这里给出"现在在做什么"的粗略阶段 + 渐近进度条，并禁止误点返回。
+    if (uiState.isDeploying) {
+        AlertDialog(
+            onDismissRequest = { /* 部署不可中断，屏蔽误触 */ },
+            title = { Text(tr(R.string.s_bushujindu)) },
+            text = {
+                Column {
+                    Text(
+                        text = deployStageLabel(uiState.deployStage),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { uiState.deployProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = tr(R.string.s_bushu_qingbuyaoguanbi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {},
+        )
+    }
+
+    LaunchedEffect(uiState.toastMessage) {
+        uiState.toastMessage?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            viewModel.clearToast()
+        }
+    }
+
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            PackageGroupDrawer(
+                groups = uiState.packageGroups,
+                totalCount = uiState.allSchemas.size,
+                selectedPackage = uiState.selectedPackage,
+                onSelect = { pkg ->
+                    viewModel.selectPackage(pkg)
+                    scope.launch { drawerState.close() }
+                },
+            )
+        },
+    ) {
+    Scaffold(
+        containerColor = settingsPageContainerColor(),
+        topBar = {
+            TopAppBar(
+                title = { Text(tr(R.string.s_shurufangan)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr(R.string.s_fanhui))
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = tr(R.string.s_gengduo))
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false },
+                            offset = DpOffset(0.dp, 4.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_fanganshichang)) },
+                                onClick = {
+                                    showMenu = false
+                                    onNavigateToMarket()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.TwoTone.Storefront, null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_fangancibiao)) },
+                                onClick = {
+                                    showMenu = false
+                                    onNavigateToSchemaDictBrowser()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.TwoTone.Description, null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_wenjianguanliqi)) },
+                                onClick = {
+                                    showMenu = false
+                                    onNavigateToRimeFileBrowser()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.FolderOpen, null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp))
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(tr(R.string.s_qingchuyibianyineirong)) },
+                                onClick = {
+                                    showMenu = false
+                                    showClearCacheDialog = true
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Delete, null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp))
+                                }
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = settingsPageContainerColor(),
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    ImportedSchemesEntry(
+                        onClick = onNavigateToImported,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+
+                item {
+                    Column(modifier = Modifier.padding(top = 4.dp)) {
+                        Text(
+                            text = tr(R.string.s_fanganyushe),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = tr(R.string.s_fanganyushe_fu),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            items(SchemaPresets.ALL, key = { it.schemaId }) { preset ->
+                                val meta = uiState.allSchemas.firstOrNull { it.schemaId == preset.schemaId }
+                                FilterChip(
+                                    selected = uiState.currentSchema == preset.schemaId,
+                                    onClick = { viewModel.applyPreset(preset.schemaId) },
+                                    enabled = !uiState.isDeploying && meta != null,
+                                    label = {
+                                        Text(meta?.name?.takeIf { it.isNotBlank() } ?: preset.fallbackName)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                    ) {
+                        items(categories) { category ->
+                            FilterChip(
+                                selected = schemaFilter == category,
+                                onClick = { schemaFilter = category },
+                                label = { Text(category.label) },
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Text(
+                            text = tr(R.string.s_yiqiyong),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 分组入口：方案包一多，同名方案会平铺成一大串，必须按来源分组查看
+                        FilterChip(
+                            selected = uiState.selectedPackage != null,
+                            onClick = { scope.launch { drawerState.open() } },
+                            label = {
+                                Text(
+                                    text = uiState.selectedPackage
+                                        ?.let { pkg -> uiState.packageNames[pkg] ?: pkg }
+                                        ?: tr(R.string.s_quanbufangan),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.List,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                val filteredSchemas = uiState.visibleSchemas.filter {
+                    SchemaCategories.matches(it.schemaId, schemaFilter)
+                }
+                val enabledSchemas = filteredSchemas.filter { it.schemaId in uiState.enabledSchemas }
+
+                if (enabledSchemas.isEmpty()) {
+                    item {
+                        Text(
+                            text = tr(R.string.s_zanweiqiyongrenhefangan),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                }
+
+                items(enabledSchemas, key = { it.schemaId }) { schema ->
+                    SchemaToggleItem(
+                        schema = schema,
+                        enabled = true,
+                        isCompiled = SchemaManager.isSchemaCompiled(context, schema.schemaId),
+                        isCurrent = schema.schemaId == uiState.currentSchema,
+                        onToggle = { viewModel.toggleSchema(schema) },
+                        onSelect = { viewModel.selectSchema(schema) },
+                        // 同名方案必须标来源包，否则用户无法区分「谁的微软双拼」
+                        sourcePackage = uiState.selectedPackage?.let {
+                            uiState.packageNames[it] ?: it
+                        } ?: uiState.schemaToPackage[schema.schemaId]?.let {
+                            uiState.packageNames[it] ?: it
+                        },
+                        showSourceHint = schema.schemaId in uiState.duplicateNameIds &&
+                            uiState.selectedPackage == null,
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = tr(R.string.s_tianjiashurufanganhou_xuyaodia_7ee14),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+
+                val disabledSchemas = filteredSchemas.filter { it.schemaId !in uiState.enabledSchemas }
+
+                if (disabledSchemas.isEmpty()) {
+                    item {
+                        Text(
+                            text = tr(R.string.s_meiyouqitakeyongfangan),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                    }
+                }
+
+                items(disabledSchemas, key = { it.schemaId }) { schema ->
+                    SchemaToggleItem(
+                        schema = schema,
+                        enabled = false,
+                        isCompiled = SchemaManager.isSchemaCompiled(context, schema.schemaId),
+                        isCurrent = false,
+                        onToggle = { viewModel.toggleSchema(schema) },
+                        onSelect = { viewModel.selectSchema(schema) },
+                        sourcePackage = uiState.selectedPackage?.let {
+                            uiState.packageNames[it] ?: it
+                        } ?: uiState.schemaToPackage[schema.schemaId]?.let {
+                            uiState.packageNames[it] ?: it
+                        },
+                        showSourceHint = schema.schemaId in uiState.duplicateNameIds &&
+                            uiState.selectedPackage == null,
+                    )
+                }
+            }
+
+            // 初始设置阶段「部署」是主操作；「重新编译」仅在已有编译产物时作为次要操作出现，
+            // 避免首启用户被大号「重新编译」误导（强制重编 = 清缓存 + 重新部署）。
+            val anyCompiled = uiState.enabledSchemas.any {
+                SchemaManager.isSchemaCompiled(context, it)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = { viewModel.deploySchema() },
+                    enabled = !uiState.isDeploying,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    if (uiState.isDeploying) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(tr(R.string.s_bushufangan))
+                }
+                if (anyCompiled) {
+                    TextButton(
+                        onClick = { showRebuildDialog = true },
+                        enabled = !uiState.isDeploying,
+                    ) {
+                        Text(tr(R.string.s_chongxinbianyi))
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+/**
+ * 来源包抽屉：按方案包分组，解决「装了几个包之后同名方案分不清」的问题。
+ *
+ * 每行显示包名 + 该包方案数 + 已启用数；顶部「全部方案」回到平铺列表。
+ */
+/** 部署阶段 → 用户可读文案。 */
+@Composable
+private fun deployStageLabel(stage: DeployStage): String = when (stage) {
+    DeployStage.PREPARE_BASE -> tr(R.string.s_bushu_jieduan_zhunbei_base)
+    DeployStage.PREPARE_PATCHES -> tr(R.string.s_bushu_jieduan_zhunbei_patch)
+    DeployStage.PREPARE_CONFIG -> tr(R.string.s_bushu_jieduan_zhunbei_config)
+    DeployStage.COMPILING -> tr(R.string.s_bushu_jieduan_bianyi)
+    DeployStage.PRUNE -> tr(R.string.s_bushu_jieduan_qingli)
+    DeployStage.DONE -> tr(R.string.s_bushu_jieduan_wancheng)
+    DeployStage.IDLE -> tr(R.string.s_bushujindu)
+}
+
+@Composable
+private fun PackageGroupDrawer(
+    groups: List<SchemaPackageGroups.Group>,
+    totalCount: Int,
+    selectedPackage: String?,
+    onSelect: (String?) -> Unit,
+) {
+    // 必须带上 fillMaxHeight：ModalDrawerSheet 的默认 modifier 就是
+    // fillMaxHeight().width(...)，一旦传自定义 modifier 就会整体替换，
+    // 丢掉高度约束后内部 LazyColumn 会量到 0 尺寸（真机实测：只剩遮罩层）
+    ModalDrawerSheet(modifier = Modifier.fillMaxHeight().width(320.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = tr(R.string.s_fanganbaolaiyuan),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            item {
+                NavigationDrawerItem(
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = tr(R.string.s_quanbufangan),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = totalCount.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    selected = selectedPackage == null,
+                    onClick = { onSelect(null) },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+            items(groups, key = { it.packageId }) { group ->
+                NavigationDrawerItem(
+                    label = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = group.displayName,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (group.enabledCount > 0) {
+                                    Text(
+                                        text = tr(R.string.s_yiqiyong_ge, group.enabledCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = group.schemaIds.size.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    selected = selectedPackage == group.packageId,
+                    onClick = { onSelect(group.packageId) },
+                    badge = {
+                        if (group.packageId == SchemaPackageGroups.UNGROUPED) {
+                            Text(
+                                text = tr(R.string.s_shoudaoru),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/**
+ * 「已导入」入口：作为独立列表项放在已启用方案上方，点击进入已导入方案页。
+ */
+@Composable
+private fun ImportedSchemesEntry(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.FolderOpen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr(R.string.s_yidaoru),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = tr(R.string.s_chakanyixiazaihuodaorudefanganbao),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SchemaToggleItem(
+    schema: SchemaMeta,
+    enabled: Boolean,
+    isCompiled: Boolean,
+    isCurrent: Boolean,
+    onToggle: () -> Unit,
+    onSelect: () -> Unit,
+    /** 所属方案包显示名；null 表示未归类（手拷进目录的方案）。 */
+    sourcePackage: String? = null,
+    /** 与其它包存在同名方案时提示来源，避免用户以为「被顶替」。 */
+    showSourceHint: Boolean = false,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { if (enabled && isCompiled) onSelect() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (isCurrent)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            else
+                MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = schema.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.outline
+                    )
+                    if (isCurrent && isCompiled) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = tr(R.string.s_dangqianfangan),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (schema.version.isNotEmpty()) {
+                        Text(
+                            text = "${schema.version}",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    if (schema.author.isNotEmpty()) {
+                        Text(
+                            text = schema.author,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                    if (isCompiled) {
+                        Text(
+                            text = tr(R.string.s_yibianyi),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (showSourceHint && sourcePackage != null) {
+                    Text(
+                        text = tr(R.string.s_laiziyuanbao, sourcePackage),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Switch(
+                checked = enabled,
+                onCheckedChange = { onToggle() }
+            )
+        }
+    }
+}

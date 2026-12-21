@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          Compose UI 测试的宿主 Activity。
+
+          createComposeRule() / createEmptyComposeRule() 需要一个能承载被测 Composable
+          的 Activity；测试进程跑在被测应用里，所以这个声明必须放在 app 自身的
+          manifest 里。只放在 src/debug 下，release / F-Droid 构建不受影响。
+        -->
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+        <!-- 英文纠错：真库 + 规则同题回放和加载失败退回的调试入口（adb 广播触发，只在 debug 包） -->
+        <receiver
+            android:name="com.kingzcheung.xime.english.EnglishReplayReceiver"
+            android:permission="android.permission.DUMP"
+            android:exported="true" />
+        <!-- 英文纠错：按框分流的调试页（普通 / 网址 / 邮箱 / 不要建议 / 密码），只在 debug 包 -->
+        <activity
+            android:name="com.kingzcheung.xime.english.EnglishFieldTestActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
+    </application>
+</manifest>

@@ -1,0 +1,65 @@
+英文自动纠错 · 第三方来源与许可（2026-12-17）
+================================================================================
+
+本应用（XimeGboard，GPL-3.0）的英文自动纠错借用了 HeliBoard 4.2 的原生纠错库、英文词典和
+几个 Java 胶水类。对外分发时须按 GPLv3 §1、§5–6
+提供完整对应源码，只记下载链接和哈希不够。
+
+上游
+--------------------------------------------------------------------------------
+HeliBoard v4.2  https://github.com/HeliBorg/HeliBoard/tree/v4.2
+  提交 0c60dffb03a4e2e7a37cb82210f5299f93c03979
+  许可：GPL-3.0-only（根目录 LICENSE），其中来自 AOSP LatinIME 的部分另有 Apache-2.0
+  官方 APK  HeliBoard_4.2-release.apk  22,431,797 B
+            SHA-256 69b2b2fb349934371b1ed2d3569541cc0bda987f8aaf5eb5f5b157961f76de86
+  源码包    HeliBoard-4.2-src.zip（v4.2 标签）  21,116,899 B
+            SHA-256 9d3d15ee5e58d739693b82d1e09be83edee3f095ba4c71f037c14575f9f9d1d6
+  许可全文随包：licenses/GPL-3.0.txt（HeliBoard 4.2 LICENSE 原文）、
+               licenses/Apache-2.0.txt（HeliBoard 4.2 LICENSE-Apache-2.0 原文）
+
+原样取用的二进制（不改字节，构建和运行时都核 SHA-256）
+--------------------------------------------------------------------------------
+lib/x86_64/libjni_latinime.so      1,339,072 B
+  SHA-256 6f85b8fcb378ce0e53bf6df12ec2ad69286c0e61bda21cb2eb565dcbeb2fd0d0
+  ← 官方 APK lib/x86_64/libjni_latinime.so；对应源码：源码包 app/src/main/jni/
+lib/arm64-v8a/libjni_latinime.so   1,347,040 B
+  SHA-256 a97b09fd3de5395023df9fb4ddc2b1eef44162bd6e987b975897d74fc3ee7081
+  ← 官方 APK lib/arm64-v8a/libjni_latinime.so；对应源码同上
+assets/english/main_en-US.dict     2,956,881 B（格式 202，main:en_us / en_US / version 54）
+  SHA-256 bd950ef4b57655120eee65cee62a5d216a63f721d9a8bb759ce2022437840443
+  ← 官方 APK assets/dicts/main_en-US.dict（与源码包同路径文件逐字节相同）；词典未改。
+  词表来源：AOSP LatinIME en_US v54 词表（Copyright The Android Open Source Project，Apache-2.0），
+  经 OpenBoard v1.4.5（GPL-3.0，https://github.com/openboard-team/openboard）、
+  Helium314/aosp-dictionaries 制成；双词统计来自 Open American National Corpus 开放子集
+  （https://anc.org/data/oanc/）。未见成品 .dict 的独立授权条款，按 HeliBoard / OpenBoard 的 GPLv3 整体保留。
+
+改写的源码文件（各文件保留上游原版权头；本次改写内容如下）
+--------------------------------------------------------------------------------
+J/ = java/com/android/inputmethod/   X/ = java/com/kingzcheung/xime/
+H/ = HeliBoard 4.2 app/src/main/java/helium314/keyboard/latin/
+
+J/latin/BinaryDictionary.java  ← 4.2 同名类（Copyright (C) 2008 AOSP, modified;
+  Apache-2.0 AND GPL-3.0-only）。native 声明逐字保留；裁为只读：打开、格式、头部、词频、
+  词属性核实、非滑行查建议、重建遍历、空输入独立会话、释放。去掉 Dictionary 父类、可写词典、个性化。
+J/keyboard/ProximityInfo.java  ← 4.2 同名类（2011）。native 声明、网格邻键和
+  createNativeProximityInfo 算法照抄；Key / TouchPositionCorrection 换成 SimpleKey 和两组 float。
+J/latin/DicTraverseSession.java  ← 4.2 同名类（2012）。静态块改调 HeliNative.load()；
+  NativeSuggestOptions 换成 int[5]。
+J/latin/utils/BinaryDictionaryUtils.java  ← 4.2 同名类（2014）。保留 3 个 native 声明和
+  calcNormalizedScore，去掉其余方法。
+J/latin/utils/WordInputEventForPersonalization.java  ← 4.2 同名类（2014）。只保留注册所需
+  类型和字段，不启用个性化。
+X/service/english/HeliEngine.kt  ← H/Suggest.kt（2008）、H/NgramContext.java（2014）、
+  H/utils/NgramContextUtils.java（2014）、J/latin/BinaryDictionary.java（2008）。改写：查询、
+  前词编码与会话适配。
+X/correction/english/EnglishRules.kt  ← H/Suggest.kt、
+  H/utils/AutoCorrectionUtils.java、H/utils/SuggestionResults.java、H/SuggestedWords.java、
+  H/settings/SettingsValues.java 的排序、去重、大小写、门槛与放行；Xime 保护和开关自写。
+X/service/english/XimeKeyboardGeometry.kt  ← 4.2 res/values/touch-position-correction.xml 的
+  touch_position_correction_data_holo 三排 Y / 半径（Copyright (C) 2011 AOSP, Apache-2.0），
+  改写为数组；键位和坐标变换自写。
+
+自写（无上游代码）：X/service/english/HeliNative.kt、X/service/EnglishAssetLoader.kt、
+X/service/EnglishCorrectionController.kt、X/service/EnglishEditorAdapter.kt、
+X/ui/keyboard/EnglishKeyRectReporter.kt、assets/english/heli_manifest_v1.json。
+本包未包含实验用的调试界面、建议工具和测试数据。

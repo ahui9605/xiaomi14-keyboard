@@ -1,0 +1,286 @@
+name: '(Fork)Build_Release_apk'
+
+# 手动发布：在 Actions 页面点 “Run workflow”，填写标题 / 文案，勾选要发布的 ABI。
+# 与 tag 触发的 release.yml 互不影响：那个出全量（4 ABI + 插件 + xipm），
+# 这个只出你勾选的 APK，适合补发单架构包或发小版本。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: '发布 tag（如 v1.2.7）。不存在时会基于当前提交自动创建'
+        required: true
+        type: string
+      release_title:
+        description: 'Release 标题（如 曦码Gboard 1.2.7）'
+        required: true
+        type: string
+      release_body:
+        description: 'Release 文案，支持 Markdown。多行内容建议改用下面的 body_file'
+        required: false
+        type: string
+      body_file:
+        description: '也可填仓库内的文案文件路径（如 docs/release-1.2.7.md）；填了优先于上面的文案'
+        required: false
+        type: string
+      abi_arm64_v8a:
+        description: 'arm64-v8a —— 现在绝大多数手机'
+        type: boolean
+        default: true
+      abi_armeabi_v7a:
+        description: 'armeabi-v7a —— 32 位老设备'
+        type: boolean
+        default: false
+      abi_x86_64:
+        description: 'x86_64 —— 模拟器 / 部分平板'
+        type: boolean
+        default: false
+      abi_x86:
+        description: 'x86 —— 老旧模拟器'
+        type: boolean
+        default: false
+      draft:
+        description: '保存为草稿（不公开）'
+        type: boolean
+        default: false
+      prerelease:
+        description: '标记为预发布'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: manual-release-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  # 把勾选的 ABI 收集成 JSON，供后面的 matrix 使用；一个都没勾直接失败。
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      abis: ${{ steps.pick.outputs.abis }}
+    steps:
+      - name: Collect selected ABIs
+        id: pick
+        env:
+          A64: ${{ inputs.abi_arm64_v8a }}
+          A32: ${{ inputs.abi_armeabi_v7a }}
+          X64: ${{ inputs.abi_x86_64 }}
+          X86: ${{ inputs.abi_x86 }}
+        run: |
+          set -euo pipefail
+          ABIS=()
+          if [ "$A64" = "true" ]; then ABIS+=("arm64-v8a"); fi
+          if [ "$A32" = "true" ]; then ABIS+=("armeabi-v7a"); fi
+          if [ "$X64" = "true" ]; then ABIS+=("x86_64"); fi
+          if [ "$X86" = "true" ]; then ABIS+=("x86"); fi
+          if [ ${#ABIS[@]} -eq 0 ]; then
+            echo "::error::至少勾选一个 ABI"
+            exit 1
+          fi
+          JSON=$(printf '%s\n' "${ABIS[@]}" | jq -R . | jq -s -c .)
+          echo "abis=$JSON" >> "$GITHUB_OUTPUT"
+          echo "本次构建：$JSON"
+
+  # 每个勾选的 ABI 一个 job，各自用 -PximeAbi 单架构构建，产物各自命名正确。
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: ${{ fromJSON(needs.plan.outputs.abis) }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      # 项目在 gradle/gradle-daemon-jvm.properties 里把 daemon 钉在 JDK 21
+      # （toolchainVersion=21），CI 用 17 会触发 Gradle 自动下载 JDK，慢且易失败
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            gradle/libs.versions.toml
+            **/*.gradle*
+            **/gradle-wrapper.properties
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install NDK and SDK platform
+        run: |
+          sdkmanager "ndk;29.0.14206865" "platforms;android-37.2"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> $GITHUB_ENV
+
+      # ── 跨设备剪贴板（P2P）的 JNI 库 ──────────────────────────────
+      # libxime_p2p_jni.so 由 Rust 交叉编译（third_party/libximep2p + app/src/main/rust/xime-p2p-jni），
+      # 产物写进 app/src/main/jniLibs/ 而这个目录不入库：不在这里现编，release 包里就没有该 .so，
+      # P2pNative.loaded 为 false，设备互联/跨设备剪贴板会静默失效（功能不完整但不报错）。
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo and p2p build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/p2p-target
+          key: p2p-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('third_party/libximep2p/Cargo.lock') }}
+          restore-keys: |
+            p2p-${{ runner.os }}-${{ matrix.abi }}-
+
+      - name: Build p2p JNI library (${{ matrix.abi }})
+        env:
+          ABI: ${{ matrix.abi }}
+        run: bash scripts/build/build-p2p-android.sh
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      # 不再预下载 ONNX Runtime：联想/手写/ASR 已用内嵌 MNN，公式走 Maven AAR。
+      # CMake 产物（app/.cxx）按 ABI 分目录，才需要分开缓存。
+      - name: Cache CMake build
+        uses: actions/cache@v6
+        with:
+          path: |
+            app/.cxx
+            app/src/main/jni/boost
+            app/src/main/jni/boost-*.tar.xz
+          # 覆盖层（librime-overlay + 两个 cmake 脚本）必须进 key：
+          # 否则改了补丁但 CMakeLists 没变，缓存命中会跳过 configure，补丁不生效。
+          key: cmake-${{ runner.os }}-${{ matrix.abi }}-${{ hashFiles('app/src/main/jni/CMakeLists.txt', 'app/src/main/jni/cmake/Rime.cmake', 'app/src/main/jni/cmake/LibrimeOverlay.cmake', 'app/src/main/jni/librime-overlay/manifest.sha256') }}
+          restore-keys: |
+            cmake-${{ runner.os }}-${{ matrix.abi }}-
+            cmake-${{ runner.os }}-
+
+      # 签名用仓库自带的 app/xime-gboard.jks（公开自签名证书，见 keystore.properties 注释），
+      # 不需要 Actions secrets。不要在这里覆盖 keystore.properties，否则 storeFile 会丢失、
+      # 构建转到 keyBase64 分支而失败。若要换成自己的证书，直接替换仓库里的 jks 与密码。
+      # 仓库里的 wrapper 指向腾讯云镜像（方便国内本地开发）；GitHub runner 在境外，
+      # 改用官方发行版地址，避免拉不到包或速度过慢。
+      - name: Point wrapper at official Gradle distribution
+        run: sed -i 's#mirrors\.cloud\.tencent\.com/gradle/#services.gradle.org/distributions/#' gradle/wrapper/gradle-wrapper.properties
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build release APK (${{ matrix.abi }})
+        run: ./gradlew assembleRelease --no-daemon -PximeAbi=${{ matrix.abi }}
+
+      # librime 覆盖层（T9 大词库性能 / userdb 真损坏修复 / 迭代器堆序）在 CMake configure
+      # 阶段写入子模块源码。若 app/.cxx 缓存命中了旧配置、configure 被跳过，补丁会静默丢失，
+      # 所以这里显式校验子模块确实被改写（应恰好 8 个文件）。
+      - name: Verify librime overlay applied
+        run: |
+          set -euo pipefail
+          changed=$(git -C app/src/main/jni/librime status --porcelain -- src/rime | wc -l)
+          echo "librime overlay 改动文件数: $changed"
+          if [ "$changed" -lt 8 ]; then
+            echo "::error::librime 覆盖层未应用（期望 8 个文件被改写，实际 $changed）。请清理 app/.cxx 后重试。"
+            exit 1
+          fi
+
+      # 缺库时 P2P 只是静默降级，不会让构建失败，所以这里显式校验一次。
+      - name: Verify p2p native library is packaged
+        run: |
+          set -uo pipefail
+          shopt -s nullglob
+          found=0
+          for apk in app/build/outputs/apk/release/XimeGboard-*.apk; do
+            found=1
+            if ! unzip -l "$apk" | grep -q "lib/${{ matrix.abi }}/libxime_p2p_jni.so"; then
+              echo "::error::$(basename "$apk") 缺少 lib/${{ matrix.abi }}/libxime_p2p_jni.so，P2P 会静默失效"
+              exit 1
+            fi
+            echo "P2P 库已打包：$apk"
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::没有找到 ${{ matrix.abi }} 的 APK"
+            exit 1
+          fi
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          shopt -s nullglob
+          found=0
+          for apk in app/build/outputs/apk/release/XimeGboard-*.apk; do
+            "$APKSIGNER" verify --print-certs "$apk" >/dev/null
+            echo "Verified: $apk"
+            found=1
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "::error::没有找到 ${{ matrix.abi }} 的 APK"
+            exit 1
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: apk-${{ matrix.abi }}
+          path: app/build/outputs/apk/release/XimeGboard-*.apk
+          if-no-files-found: error
+
+  release:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Download all APKs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: apk-*
+          merge-multiple: true
+          path: dist
+
+      - name: List artifacts
+        run: ls -lh dist
+
+      # 多行文案用 delimiter 语法传给 output，避免换行被吞或被 shell 转义。
+      - name: Resolve release body
+        id: body
+        env:
+          INLINE: ${{ inputs.release_body }}
+          FILE: ${{ inputs.body_file }}
+        run: |
+          set -euo pipefail
+          {
+            echo 'body<<__BODY_EOF__'
+            if [ -n "$FILE" ] && [ -f "$FILE" ]; then
+              cat "$FILE"
+            else
+              printf '%s\n' "$INLINE"
+            fi
+            echo '__BODY_EOF__'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          name: ${{ inputs.release_title }}
+          body: ${{ steps.body.outputs.body }}
+          files: |
+            dist/*.apk
+          draft: ${{ inputs.draft }}
+          prerelease: ${{ inputs.prerelease }}
+          overwrite: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
